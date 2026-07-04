@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { MailerModule } from '@nestjs-modules/mailer';
@@ -10,22 +10,36 @@ import { RoleModule } from './role/role.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
-    MongooseModule.forRoot(process.env.MONGODB_URI as string),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['.env.development', '.env'],
+    }),
+    MongooseModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        uri: config.get<string>('MONGODB_URI'),
+      }),
+    }),
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
-    MailerModule.forRoot({
-      transport: {
-        host: process.env.MAIL_HOST,
-        port: Number(process.env.MAIL_PORT || 587),
-        secure: false,
-        auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASS },
-      },
-      defaults: { from: process.env.MAIL_FROM },
-      template: {
-        dir: __dirname + '/../../../packages/shared/src/templates',
-        adapter: new HandlebarsAdapter(),
-        options: { strictHtml: false },
-      },
+    MailerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        transport: {
+          host: config.get<string>('MAIL_HOST'),
+          port: Number(config.get<string>('MAIL_PORT') || 587),
+          secure: false,
+          auth: {
+            user: config.get<string>('MAIL_USER'),
+            pass: config.get<string>('MAIL_PASSWORD'),
+          },
+        },
+        defaults: { from: config.get<string>('MAIL_FROM') },
+        template: {
+          dir: __dirname + '/../../../packages/shared/src/templates',
+          adapter: new HandlebarsAdapter(),
+          options: { strictHtml: false },
+        },
+      }),
     }),
     AuthModule,
     UserModule,
