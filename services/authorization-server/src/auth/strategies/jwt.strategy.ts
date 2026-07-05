@@ -21,6 +21,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: any) {
+    // Reject narrowly-scoped tokens (e.g. the device-management token) here.
+    // Normal access tokens never carry a `scope` claim, so any token that
+    // does is not a normal access token and must not authenticate normal routes.
+    if (payload.scope) {
+      throw new UnauthorizedException('Invalid token scope');
+    }
+
     // Find user in database to verify they still exist and are active
     const user = await this.userService.findById(payload.userId || payload.sub);
 

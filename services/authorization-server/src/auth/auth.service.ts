@@ -8,7 +8,7 @@
  * FIXED: refreshToken() expiresIn now matches JWT_EXPIRES_IN (7d = 604800s)
  */
 
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { UserService } from '../user/user.service';
 import { RoleService } from '../role/role.service';
@@ -19,6 +19,7 @@ import { OtpService } from './services/otp.service';
 import { TokenService } from './services/token.service';
 import { RefreshTokenService } from './services/refresh-token.service';
 import { SessionService } from './services/session.service';
+import { DeviceService } from './services/device.service';
 import { parseDurationToSeconds } from './services/login.service';
 import { RegisterDto } from './dto/register.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
@@ -37,6 +38,7 @@ export class AuthService {
     private tokenService: TokenService,
     private refreshTokenService: RefreshTokenService,
     private sessionService: SessionService,
+    private deviceService: DeviceService,
     private configService: ConfigService,
   ) {}
 
@@ -195,6 +197,68 @@ export class AuthService {
 
     this.logger.log(`✅ [VERIFY_OTP] OTP verified for: ${email}`);
     return result;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 📱 FREE DEVICE SLOT + COMPLETE LOGIN (device-limit recovery flow)
+  //
+  // Called with a deviceManagementToken (see DeviceLimitReachedException),
+  // not a normal access token — the guard on this route enforces that.
+  //
+  // Design choice: this completes login in the SAME request rather than
+  // asking the client to retry otp-verify. The original OTP was already
+  // consumed (marked verified) when the 409 was raised; the
+  // deviceManagementToken itself is the proof the user already passed OTP
+  // a few minutes ago, so there's no need to make them re-enter a code.
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  async freeDeviceSlotAndLogin(
+    userId: string,
+    deviceIdToFree: string,
+    deviceInfo: any,
+    ipAddress: string,
+  ) {
+    this.logger.log(`📱 [FREE_SLOT] user=${userId} freeing device=${deviceIdToFree}`);
+
+    const user = await this.userService.findById(userId);
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+    if (!user.isActive) {
+      throw new UnauthorizedException('Account is suspended');
+    }
+
+    // Ownership enforced: findOwned only matches a device belonging to userId
+    const deviceToRevoke = await this.deviceService.findOwned(userId, deviceIdToFree);
+    if (!deviceToRevoke) {
+      throw new BadRequestException('Device not found or already removed');
+    }
+
+    await this.deviceService.removeDevice(userId, deviceIdToFree);
+    await this.sessionService.revokeDeviceSessions(deviceToRevoke._id.toString());
+    await this.refreshTokenService.revokeByDeviceId(
+      deviceToRevoke._id.toString(),
+      'device_limit_freed_by_user',
+    );
+
+    // Audit log line (no dedicated audit/event pattern exists in this codebase yet)
+    this.logger.warn(
+      `🔒 [DEVICE_FORCED_LOGOUT] user=${userId} revokedDevice=${deviceIdToFree}`,
+    );
+
+    const loginResult = await this.loginService.createLoginResponse(user, deviceInfo, ipAddress);
+    const remainingDevices = await this.deviceService.getUserDevices(userId);
+
+    return {
+      ...loginResult,
+      retryLogin: true,
+      devices: remainingDevices.map((d) => ({
+        id: d._id.toString(),
+        deviceName: d.deviceName,
+        platform: d.deviceType,
+        lastActiveAt: d.lastSeenAt,
+      })),
+    };
   }
 
   // ═══════════════════════════════════════════════════════════════════════════

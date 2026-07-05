@@ -9,6 +9,7 @@
 
 import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Types } from 'mongoose';
 import { UserService } from '../../user/user.service';
 import { RoleService } from '../../role/role.service';
 import { SessionService } from './session.service';
@@ -16,6 +17,7 @@ import { DeviceService } from './device.service';
 import { RefreshTokenService } from './refresh-token.service';
 import { TokenService } from './token.service';
 import { OtpService } from './otp.service';
+import { DeviceLimitReachedException } from '../exceptions/auth.exception';
 
 // Converts a string like '7d', '30d', '1h' into seconds
 export function parseDurationToSeconds(duration: string): number {
@@ -68,13 +70,65 @@ export class LoginService {
       throw new UnauthorizedException('Account is suspended');
     }
 
+    // Device limit check happens AFTER OTP success but BEFORE any
+    // device/session is created — a rejected login here must not touch state.
+    await this.enforceDeviceLimit(user, deviceInfo);
+
     return this.createLoginResponse(user, deviceInfo, ipAddress);
   }
 
   /**
-   * Create login response (shared logic)
+   * Throws DeviceLimitReachedException (409) if `deviceInfo` represents a
+   * device the user hasn't already registered AND they're already at
+   * DEVICE_LIMIT active devices. Recognized devices are always allowed
+   * through, regardless of count, since they're not consuming a new slot.
    */
-  private async createLoginResponse(user: any, deviceInfo: any, ipAddress: string) {
+  private async enforceDeviceLimit(user: any, deviceInfo: any): Promise<void> {
+    const userId = user._id.toString();
+
+    const knownDevice = await this.deviceService.findOwned(userId, deviceInfo.deviceId);
+    if (knownDevice) {
+      return;
+    }
+
+    const activeCount = await this.deviceService.countActiveDevices(userId);
+    const limit = this.deviceService.getConfiguredDeviceLimit();
+
+    if (activeCount < limit) {
+      return;
+    }
+
+    const devices = await this.deviceService.getUserDevices(userId);
+    const deviceManagementToken = this.tokenService.generateDeviceManagementToken(userId);
+
+    throw new DeviceLimitReachedException(
+      devices.map((d) => ({
+        id: d._id.toString(),
+        deviceName: d.deviceName,
+        platform: d.deviceType,
+        lastActiveAt: d.lastSeenAt,
+      })),
+      deviceManagementToken,
+    );
+  }
+
+  /**
+   * Create login response (shared logic).
+   * ✅ Used by: loginWithOTP() and AuthService.freeDeviceSlotAndLogin() — the
+   * latter completes login on behalf of the device-management flow (see
+   * comment there for why re-verifying OTP isn't required in that path).
+   */
+  async createLoginResponse(user: any, deviceInfo: any, ipAddress: string) {
+    // user.roleId may be a bare ObjectId (UserService.findByEmail — used by
+    // the normal OTP path) or a populated Role document (UserService.findById
+    // — used by the free-slot path). Normalize once so both callers work.
+    const roleId: string =
+      user.roleId instanceof Types.ObjectId
+        ? user.roleId.toString()
+        : typeof user.roleId === 'object' && user.roleId !== null
+          ? user.roleId._id.toString()
+          : String(user.roleId);
+
     // Register / update device
     const device = await this.deviceService.registerOrUpdate({
       userId: user._id.toString(),
@@ -106,7 +160,7 @@ export class LoginService {
     // Generate access token (expiry from JWT_EXPIRES_IN env var, default 7d)
     const accessToken = this.tokenService.generateAccessToken(
       user._id.toString(),
-      user.roleId.toString(),
+      roleId,
       session.sessionId,
       device._id.toString(),
     );
@@ -115,7 +169,7 @@ export class LoginService {
     await this.userService.updateLastLogin(user._id.toString());
 
     // Get role name
-    const role = await this.roleService.findById(user.roleId.toString());
+    const role = await this.roleService.findById(roleId);
 
     // ✅ FIXED: read expiry from env so the frontend knows the real lifetime.
     // parseDurationToSeconds('7d') → 604800  (7 days in seconds)

@@ -1,6 +1,7 @@
 // src/user-and-monetization/auth/services/device.service.ts - NETFLIX-GRADE FIXED
 import { Injectable, BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { ConfigService } from '@nestjs/config';
 import { Model, Types } from 'mongoose';
 import { Device, DeviceDocument } from '../../user/schemas/device.schema';
 
@@ -19,15 +20,25 @@ interface RegisterDeviceDto {
 @Injectable()
 export class DeviceService {
   private readonly logger = new Logger(DeviceService.name);
-  private readonly MAX_DEVICES = 3;
 
   constructor(
     @InjectModel(Device.name) private deviceModel: Model<DeviceDocument>,
+    private configService: ConfigService,
   ) {
     // ✅ TEMPORARY FIX: Drop old deviceId index on startup
     this.fixIndexes().catch(err => {
       this.logger.warn(`Index fix warning: ${err.message}`);
     });
+  }
+
+  /**
+   * Max active devices per account, read from env (DEVICE_LIMIT), default 3.
+   * Distinct from getDeviceLimit(subscriptionTier) below, which is a
+   * separate (currently unused by the login flow) per-tier limit scheme.
+   */
+  getConfiguredDeviceLimit(): number {
+    const configured = Number(this.configService.get<string>('DEVICE_LIMIT'));
+    return Number.isFinite(configured) && configured > 0 ? configured : 3;
   }
 
   /**
@@ -125,17 +136,20 @@ export class DeviceService {
           userId: new Types.ObjectId(dto.userId),
           active: true,
         });
+        const deviceLimit = this.getConfiguredDeviceLimit();
 
-        if (activeDevices > this.MAX_DEVICES) {
+        if (activeDevices > deviceLimit) {
           // Remove the device we just created since it exceeds limit
+          // (rare race: LoginService.enforceDeviceLimit already checks this
+          // before we get here — this is a defense-in-depth fallback only)
           await this.deviceModel.deleteOne({ _id: device._id });
-          
+
           this.logger.warn(`❌ Device limit reached for user ${dto.userId}`);
-          this.logger.warn(`   Active devices: ${activeDevices}/${this.MAX_DEVICES}`);
+          this.logger.warn(`   Active devices: ${activeDevices}/${deviceLimit}`);
           this.logger.warn(`   Attempted device: ${dto.deviceName} (${dto.deviceType})`);
-          
+
           throw new ForbiddenException(
-            `Maximum ${this.MAX_DEVICES} devices allowed. Please remove an old device from your account settings before adding a new one.`
+            `Maximum ${deviceLimit} devices allowed. Please remove an old device from your account settings before adding a new one.`
           );
         }
       } else {
@@ -167,6 +181,17 @@ export class DeviceService {
    */
   async findById(id: string): Promise<DeviceDocument | null> {
     return this.deviceModel.findById(id).exec();
+  }
+
+  /**
+   * Find an active device by its fingerprint, scoped to its owner.
+   * Unlike findByDeviceId(), this cannot match a different user's device
+   * that happens to share the same fingerprint hash.
+   */
+  async findOwned(userId: string, deviceId: string): Promise<DeviceDocument | null> {
+    return this.deviceModel
+      .findOne({ userId: new Types.ObjectId(userId), deviceId, active: true })
+      .exec();
   }
 
   /**

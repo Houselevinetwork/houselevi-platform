@@ -195,6 +195,25 @@ export class RefreshTokenService {
   }
 
   /**
+   * Revoke all refresh tokens issued to a specific device (device removed /
+   * freed to make room for a new device under the device limit)
+   * ✅ Used by: auth.service.ts freeDeviceSlotAndLogin()
+   */
+  async revokeByDeviceId(deviceId: string, reason: string): Promise<number> {
+    const result = await this.refreshTokenModel.updateMany(
+      { deviceId: new Types.ObjectId(deviceId), revoked: false },
+      {
+        revoked: true,
+        revokedAt: new Date(),
+        revokedReason: reason,
+      },
+    );
+
+    this.logger.warn(`🔄 All ${result.modifiedCount} refresh tokens revoked for device ${deviceId} - ${reason}`);
+    return result.modifiedCount;
+  }
+
+  /**
    * Revoke all user's refresh tokens (password change, logout all)
    * ✅ Used by: password.service.ts resetPassword(), auth.service.ts logoutAllDevices()
    * Returns: number of tokens revoked

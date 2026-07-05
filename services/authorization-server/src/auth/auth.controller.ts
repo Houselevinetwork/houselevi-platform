@@ -21,7 +21,9 @@ import { OtpRequestDto }       from './dto/otp-request.dto';
 import { OtpVerifyDto }        from './dto/otp-verify.dto';
 import { SignupRequestDto }    from './dto/signup-request.dto';
 import { VerifyTokenDto }      from './dto/verify-token.dto';
+import { FreeSlotDto }         from './dto/free-slot.dto';
 import { JwtAuthGuard }        from './guards/jwt-auth.guard';
+import { DeviceManagementGuard } from './guards/device-management.guard';
 import { Types }               from 'mongoose';
 import { DeviceFingerprintHelper } from './helpers/device-fingerprint.helper';
 
@@ -307,6 +309,31 @@ export class AuthController {
 
     const result = await this.authService.verifyOTP(dto.email, dto.otp, deviceInfo, ipAddress);
     setCookie(res, result?.accessToken, 'OTP_VERIFY', dto.email);
+    return result;
+  }
+
+  // ── DEVICE LIMIT RECOVERY ─────────────────────────────────
+  // Auth: deviceManagementToken ONLY (see DeviceManagementGuard) — a normal
+  // access token is rejected here, and this token is rejected by JwtAuthGuard.
+  @Post('devices/free-slot')
+  @UseGuards(DeviceManagementGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async freeDeviceSlot(
+    @Request() req,
+    @Body() dto: FreeSlotDto,
+    @Ip() ip: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const ipAddress  = ip || '127.0.0.1';
+    const deviceInfo = DeviceFingerprintHelper.fromRequest(req);
+
+    const result = await this.authService.freeDeviceSlotAndLogin(
+      req.deviceManagementUser.userId,
+      dto.deviceId,
+      deviceInfo,
+      ipAddress,
+    );
+    setCookie(res, result?.accessToken, 'FREE_SLOT');
     return result;
   }
 }

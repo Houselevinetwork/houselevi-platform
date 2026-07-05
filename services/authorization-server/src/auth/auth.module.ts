@@ -27,6 +27,7 @@ import { RegistrationService } from './services/registration.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
+import { DeviceManagementGuard } from './guards/device-management.guard';
 
 // Schemas
 import { Session, SessionSchema } from './schemas/session.schema';
@@ -98,6 +99,7 @@ import { RoleModule } from '../role/role.module';
     JwtStrategy,
     JwtAuthGuard,
     RolesGuard,
+    DeviceManagementGuard,
     SessionService,
     DeviceService,
     RefreshTokenService,
@@ -115,6 +117,7 @@ import { RoleModule } from '../role/role.module';
     PassportModule,
     JwtAuthGuard,
     RolesGuard,
+    DeviceManagementGuard,
     SessionService,
     DeviceService,
     RefreshTokenService,

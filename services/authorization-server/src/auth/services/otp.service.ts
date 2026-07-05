@@ -10,6 +10,8 @@ import { MailerService } from '@nestjs-modules/mailer';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { Otp } from '../schemas/otp.schema';
+import { AuthException } from '../exceptions/auth.exception';
+import { AuthErrorCode } from '../constants/auth-error-code.enum';
 
 @Injectable()
 export class OtpService {
@@ -54,14 +56,24 @@ export class OtpService {
 
   // Verify OTP code
   async verifyOTP(email: string, code: string): Promise<boolean> {
-    const otp = await this.otpModel.findOne({
-      email,
-      verified: false,
-      expiresAt: { $gt: new Date() },
-    });
+    // Note: not filtering by expiresAt here so we can tell "no code was ever
+    // requested" apart from "code expired" and return a distinct AuthErrorCode
+    // for each — the wording stays generic either way so this doesn't add any
+    // new account-enumeration signal beyond what /auth/otp-request already
+    // exposes (it already 400s with a distinct message for unknown emails).
+    const otp = await this.otpModel
+      .findOne({ email, verified: false })
+      .sort({ createdAt: -1 });
 
     if (!otp) {
-      throw new BadRequestException('Invalid or expired verification code');
+      throw new AuthException(AuthErrorCode.OTP_INVALID, 'Invalid or expired verification code');
+    }
+
+    if (otp.expiresAt < new Date()) {
+      throw new AuthException(
+        AuthErrorCode.OTP_EXPIRED,
+        'Verification code has expired. Please request a new code.',
+      );
     }
 
     const isMatch = await bcrypt.compare(code, otp.codeHash);
@@ -74,10 +86,13 @@ export class OtpService {
       // Block after 3 attempts
       if (otp.attempts >= 3) {
         await this.otpModel.deleteMany({ email });
-        throw new BadRequestException('Too many failed attempts. Request a new code.');
+        throw new AuthException(
+          AuthErrorCode.OTP_MAX_ATTEMPTS,
+          'Too many failed attempts. Request a new code.',
+        );
       }
 
-      throw new BadRequestException('Invalid or expired verification code');
+      throw new AuthException(AuthErrorCode.OTP_INVALID, 'Invalid or expired verification code');
     }
 
     // Mark as verified

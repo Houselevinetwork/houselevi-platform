@@ -74,6 +74,29 @@ export class TokenService {
   }
 
   /**
+   * Generate a short-lived, narrowly-scoped token for the device-management
+   * flow (freeing a device slot after hitting DEVICE_LIMIT). This is
+   * deliberately NOT a normal access token: it carries a `scope` claim that
+   * JwtStrategy rejects, and DeviceManagementGuard requires it — so it can't
+   * be used to authenticate normal routes, and normal access tokens can't be
+   * used to call the device-management endpoint.
+   */
+  generateDeviceManagementToken(userId: string): string {
+    const payload = {
+      userId,
+      scope: 'device-management',
+      iat: Math.floor(Date.now() / 1000),
+    };
+
+    const secret = this.configService.get<string>('JWT_SECRET');
+
+    return this.jwtService.sign(payload, {
+      secret,
+      expiresIn: '5m',
+    });
+  }
+
+  /**
    * Decode token without verification (for debugging)
    */
   decodeToken(token: string): any {
