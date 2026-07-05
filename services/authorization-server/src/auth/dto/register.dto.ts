@@ -1,9 +1,8 @@
-import { 
-  IsEmail, 
-  IsNotEmpty, 
-  IsString, 
-  MinLength, 
-  Matches,
+import {
+  IsEmail,
+  IsNotEmpty,
+  IsString,
+  MinLength,
   IsOptional,
   IsMongoId,
   ValidateNested,
@@ -25,14 +24,6 @@ export class RegisterDto {
   @IsNotEmpty()
   @IsEmail()
   email: string;
-
-  @IsNotEmpty()
-  @IsString()
-  @MinLength(8)
-  @Matches(/^\+?[1-9]\d{7,14}$/, {
-    message: 'Phone number must be valid international format (8-15 digits)',
-  })
-  phoneNumber: string; // 🌍 Worldwide: +1234567890 or 1234567890
 
   @IsOptional()
   @IsMongoId()

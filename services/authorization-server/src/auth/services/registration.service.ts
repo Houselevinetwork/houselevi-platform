@@ -38,7 +38,6 @@ export class RegistrationService {
     firstName: string,
     lastName: string,
     email: string,
-    phoneNumber: string,
     roleId: string | null,
     deviceInfo: any,
     ipAddress: string,
@@ -65,15 +64,11 @@ if (roleId) {
     const verificationTokenExpiry = new Date();
     verificationTokenExpiry.setHours(verificationTokenExpiry.getHours() + 24);
 
-    // Normalize phone
-    const normalizedPhone = this.normalizePhoneNumber(phoneNumber);
-
     // Create user
     const user = await this.userService.create({
       firstName,
       lastName,
       email: email.toLowerCase(),
-      phoneNumber: normalizedPhone,
       roleId: role._id,
       verificationToken,
       verificationTokenExpiry,
@@ -120,7 +115,6 @@ if (roleId) {
       isActive: true,
       firstName: '',
       lastName: '',
-      phoneNumber: '',
     });
 
     this.logger.log(`User registered via email verification: ${email}`);
@@ -183,7 +177,6 @@ if (roleId) {
         firstName: user.firstName,
         lastName: user.lastName,
         email: user.email,
-        phoneNumber: user.phoneNumber,
         emailVerified: user.emailVerified,
         role: role.name,
       },
@@ -191,22 +184,5 @@ if (roleId) {
       refreshToken,
       expiresIn: 600,
     };
-  }
-
-  /**
-   * Normalize phone number to Kenya format
-   */
-  private normalizePhoneNumber(phone: string): string {
-    let normalized = phone.replace(/[\s\-\(\)]/g, '');
-
-    if (normalized.startsWith('0')) {
-      normalized = '254' + normalized.substring(1);
-    } else if (normalized.startsWith('7') || normalized.startsWith('1')) {
-      normalized = '254' + normalized;
-    } else if (normalized.startsWith('+254')) {
-      normalized = normalized.substring(1);
-    }
-
-    return normalized;
   }
 }

@@ -19,7 +19,6 @@ import { Roles } from '../auth/decorators/roles.decorator';
 class UpdateProfileDto {
   firstName?: string;
   lastName?: string;
-  phoneNumber?: string;
 }
 
 @Controller('users')
@@ -59,7 +58,6 @@ export class UserController {
         firstName: user.firstName,
         lastName: user.lastName,
         email: user.email,
-        phoneNumber: user.phoneNumber,
         emailVerified: user.emailVerified,
         isPremium: user.isPremium,
         subscriptionStatus: user.subscriptionStatus,
@@ -94,7 +92,6 @@ export class UserController {
           firstName: updatedUser.firstName,
           lastName: updatedUser.lastName,
           email: updatedUser.email,
-          phoneNumber: updatedUser.phoneNumber,
           isPremium: updatedUser.isPremium,
           subscriptionStatus: updatedUser.subscriptionStatus,
         }

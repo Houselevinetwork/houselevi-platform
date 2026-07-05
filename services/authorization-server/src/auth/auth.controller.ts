@@ -231,7 +231,6 @@ export class AuthController {
         firstName:          user.firstName,
         lastName:           user.lastName,
         email:              user.email,
-        phoneNumber:        user.phoneNumber,
         emailVerified:      user.emailVerified,
         isPremium:          user.isPremium,
         subscriptionStatus: user.subscriptionStatus,
