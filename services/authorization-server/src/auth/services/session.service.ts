@@ -118,13 +118,35 @@ export class SessionService {
   async revoke(sessionId: string, reason: string): Promise<void> {
     await this.sessionModel.updateOne(
       { sessionId },
-      { 
-        revoked: true, 
+      {
+        revoked: true,
         revokedAt: new Date(),
         revokedReason: reason,
         isStreaming: false,
       }
     );
+    this.logger.log(`🚪 Session revoked: ${sessionId} - ${reason}`);
+  }
+
+  /**
+   * Revoke single session, scoped to its owner (user-initiated revoke)
+   * Throws if the session doesn't exist or belongs to a different user.
+   */
+  async revokeOwned(sessionId: string, userId: string, reason: string): Promise<void> {
+    const result = await this.sessionModel.updateOne(
+      { sessionId, userId: new Types.ObjectId(userId) },
+      {
+        revoked: true,
+        revokedAt: new Date(),
+        revokedReason: reason,
+        isStreaming: false,
+      },
+    );
+
+    if (result.matchedCount === 0) {
+      throw new ForbiddenException('Session not found');
+    }
+
     this.logger.log(`🚪 Session revoked: ${sessionId} - ${reason}`);
   }
 

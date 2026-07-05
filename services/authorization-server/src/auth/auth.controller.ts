@@ -152,7 +152,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @SkipThrottle()
   async revokeSession(@Request() req, @Param('sessionId') sessionId: string) {
-    await this.sessionService.revoke(sessionId, 'user_requested');
+    await this.sessionService.revokeOwned(sessionId, req.user.userId, 'user_requested');
     return { success: true, message: 'Session revoked successfully' };
   }
 
@@ -243,14 +243,14 @@ export class AuthController {
       return { success: true, user: userData };
     } catch (error) {
       this.logger.error(`Error getting profile: ${error.message}`, error.stack);
-      return { success: false, error: 'Failed to retrieve profile', message: error.message };
+      return { success: false, error: 'Failed to retrieve profile' };
     }
   }
 
   // ── EMAIL DISCOVERY ───────────────────────────────────────
   @Post('check-email')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
-  async checkEmail(@Body() dto: { email: string }) {
+  async checkEmail(@Body() dto: EmailDiscoveryDto) {
     this.logger.log(`Checking email: ${dto.email}`);
     return this.authService.emailDiscovery(dto.email);
   }

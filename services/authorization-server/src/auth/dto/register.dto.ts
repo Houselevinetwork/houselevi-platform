@@ -7,7 +7,7 @@ import {
   IsMongoId,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import { DeviceInfoDto } from './device-info.dto';
 
 export class RegisterDto {
@@ -22,7 +22,8 @@ export class RegisterDto {
   lastName: string;
 
   @IsNotEmpty()
-  @IsEmail()
+  @IsEmail({ allow_utf8_local_part: false })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   email: string;
 
   @IsOptional()
