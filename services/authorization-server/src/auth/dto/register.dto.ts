@@ -34,14 +34,6 @@ export class RegisterDto {
   })
   phoneNumber: string; // 🌍 Worldwide: +1234567890 or 1234567890
 
-  @IsNotEmpty()
-  @IsString()
-  @MinLength(8)
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, {
-    message: 'Password must contain uppercase, lowercase, and number',
-  })
-  password: string;
-
   @IsOptional()
   @IsMongoId()
   roleId?: string;

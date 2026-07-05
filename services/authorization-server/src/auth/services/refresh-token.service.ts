@@ -1,10 +1,12 @@
 // src/user-and-monetization/auth/services/refresh-token.service.ts
 import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { ConfigService } from '@nestjs/config';
 import { Model, Types } from 'mongoose';
 import { RefreshToken, RefreshTokenDocument } from '../schemas/refresh-token.schema';
 import * as crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
+import { parseDurationToSeconds } from './login.service';
 
 @Injectable()
 export class RefreshTokenService {
@@ -13,6 +15,7 @@ export class RefreshTokenService {
   constructor(
     @InjectModel(RefreshToken.name)
     private refreshTokenModel: Model<RefreshTokenDocument>,
+    private configService: ConfigService,
   ) {}
 
   /**
@@ -31,8 +34,8 @@ export class RefreshTokenService {
     const tokenHash = this.hashToken(token);
     const tokenFamily = uuidv4(); // All rotations share same family
 
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 30); // 30 days
+    const refreshTtl = this.configService.get<string>('JWT_REFRESH_TOKEN_EXPIRY') || '30d';
+    const expiresAt = new Date(Date.now() + parseDurationToSeconds(refreshTtl) * 1000);
 
     const refreshToken = new this.refreshTokenModel({
       userId: new Types.ObjectId(userId),

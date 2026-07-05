@@ -14,10 +14,7 @@ import { RoleService }         from '../role/role.service';
 import { SessionService }      from './services/session.service';
 import { DeviceService }       from './services/device.service';
 import { RegisterDto }         from './dto/register.dto';
-import { LoginDto }            from './dto/login.dto';
 import { VerifyEmailDto }      from './dto/verify-email.dto';
-import { ForgotPasswordDto }   from './dto/forgot-password.dto';
-import { ResetPasswordDto }    from './dto/reset-password.dto';
 import { RefreshTokenDto }     from './dto/refresh-token.dto';
 import { EmailDiscoveryDto }   from './dto/email-discovery.dto';
 import { OtpRequestDto }       from './dto/otp-request.dto';
@@ -89,42 +86,6 @@ export class AuthController {
       refreshToken: result.refreshToken,
       expiresIn:    result.expiresIn,
     };
-  }
-
-  // ── LOGIN ─────────────────────────────────────────────────
-  @Post('login')
-  @Throttle({ default: { limit: 5, ttl: 900000 } })
-  async login(
-    @Body() loginDto: LoginDto,
-    @Request() req,
-    @Ip() ip: string,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const ipAddress  = ip || '127.0.0.1';
-    const deviceInfo = DeviceFingerprintHelper.fromRequest(req);
-    this.logger.log(`Login attempt for: ${loginDto.email} from ${deviceInfo.browser} on ${deviceInfo.os}`);
-
-    loginDto.deviceInfo = deviceInfo;
-    const result = await this.authService.login(loginDto, ipAddress);
-    setCookie(res, result.accessToken, 'LOGIN', loginDto.email);
-
-    const response = {
-      success:      result.success,
-      message:      result.message,
-      user:         result.user,
-      token:        result.accessToken,
-      accessToken:  result.accessToken,
-      refreshToken: result.refreshToken,
-      expiresIn:    result.expiresIn,
-    };
-
-    if (!response.refreshToken) {
-      this.logger.error('CRITICAL: refreshToken missing from login response!');
-    } else {
-      this.logger.log(`✅ Login SUCCESS for ${loginDto.email}`);
-    }
-
-    return response;
   }
 
   // ── REFRESH TOKEN ─────────────────────────────────────────
@@ -238,19 +199,6 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 300000 } })
   async verifyEmail(@Query() verifyDto: VerifyEmailDto) {
     return this.authService.verifyEmail(verifyDto.token);
-  }
-
-  // ── PASSWORD ──────────────────────────────────────────────
-  @Post('forgot-password')
-  @Throttle({ default: { limit: 3, ttl: 3600000 } })
-  async forgotPassword(@Body() forgotDto: ForgotPasswordDto) {
-    return this.authService.forgotPassword(forgotDto.email);
-  }
-
-  @Post('reset-password')
-  @Throttle({ default: { limit: 3, ttl: 300000 } })
-  async resetPassword(@Body() resetDto: ResetPasswordDto) {
-    return this.authService.resetPassword(resetDto.token, resetDto.newPassword);
   }
 
   // ── GET PROFILE (/auth/me) ────────────────────────────────

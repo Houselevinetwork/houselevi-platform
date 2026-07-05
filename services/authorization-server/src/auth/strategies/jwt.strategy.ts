@@ -7,10 +7,16 @@ import { UserService } from '../../user/user.service';
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(private userService: UserService) {
+    if (!process.env.JWT_SECRET) {
+      throw new Error(
+        'JWT_SECRET is not set. Refusing to start without a configured JWT secret.',
+      );
+    }
+
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET || 'your-secret-key-change-me',
+      secretOrKey: process.env.JWT_SECRET,
     });
   }
 

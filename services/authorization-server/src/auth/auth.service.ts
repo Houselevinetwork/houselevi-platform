@@ -9,18 +9,18 @@
  */
 
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { UserService } from '../user/user.service';
 import { RoleService } from '../role/role.service';
 import { LoginService } from './services/login.service';
 import { RegistrationService } from './services/registration.service';
-import { PasswordService } from './services/password.service';
 import { VerificationService } from './services/verification.service';
 import { OtpService } from './services/otp.service';
 import { TokenService } from './services/token.service';
 import { RefreshTokenService } from './services/refresh-token.service';
 import { SessionService } from './services/session.service';
+import { parseDurationToSeconds } from './services/login.service';
 import { RegisterDto } from './dto/register.dto';
-import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 
 @Injectable()
@@ -32,31 +32,13 @@ export class AuthService {
     private roleService: RoleService,
     private loginService: LoginService,
     private registrationService: RegistrationService,
-    private passwordService: PasswordService,
     private verificationService: VerificationService,
     private otpService: OtpService,
     private tokenService: TokenService,
     private refreshTokenService: RefreshTokenService,
     private sessionService: SessionService,
+    private configService: ConfigService,
   ) {}
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // 🔐 LOGIN
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  async login(loginDto: LoginDto, ipAddress: string) {
-    this.logger.log(`🔐 [LOGIN] Starting login flow for: ${loginDto.email}`);
-
-    const result = await this.loginService.loginWithPassword(
-      loginDto.email,
-      loginDto.password,
-      loginDto.deviceInfo,
-      ipAddress,
-    );
-
-    this.logger.log(`✅ [LOGIN] Success for ${loginDto.email}`);
-    return result;
-  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 📝 REGISTER (Traditional)
@@ -65,12 +47,11 @@ export class AuthService {
   async register(registerDto: RegisterDto, ipAddress: string) {
     this.logger.log(`📝 [REGISTER] Starting registration for: ${registerDto.email}`);
 
-    const result = await this.registrationService.registerWithPassword(
+    const result = await this.registrationService.register(
       registerDto.firstName,
       registerDto.lastName,
       registerDto.email,
       registerDto.phoneNumber,
-      registerDto.password,
       registerDto.roleId || null,
       registerDto.deviceInfo,
       ipAddress,
@@ -94,12 +75,10 @@ export class AuthService {
       return {
         success: true,
         exists: false,
-        hasPassword: false,
         isVerified: false,
         status: 'new',
         action: 'signup', // Frontend: call /auth/request-signup
         requiresOTP: false,
-        canLoginWithPassword: false,
       };
     }
 
@@ -107,14 +86,12 @@ export class AuthService {
     return {
       success: true,
       exists: true,
-      hasPassword: !!user.password,
       isVerified: user.emailVerified,
       status: user.isActive ? 'active' : 'suspended',
       action: 'login', // Frontend: call /auth/otp-request
       userId: user._id.toString(),
       firstName: user.firstName,
       requiresOTP: true,
-      canLoginWithPassword: !!user.password,
     };
   }
 
@@ -222,32 +199,10 @@ export class AuthService {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 🔑 PASSWORD MANAGEMENT
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  async forgotPassword(email: string) {
-    this.logger.log(`🔑 [FORGOT_PASSWORD] Reset requested for: ${email}`);
-
-    const result = await this.passwordService.requestPasswordReset(email);
-
-    this.logger.log(`✅ [FORGOT_PASSWORD] Reset email sent to: ${email}`);
-    return result;
-  }
-
-  async resetPassword(token: string, newPassword: string) {
-    this.logger.log(`🔑 [RESET_PASSWORD] Attempting password reset`);
-
-    const result = await this.passwordService.resetPassword(token, newPassword);
-
-    this.logger.log(`✅ [RESET_PASSWORD] Password reset successful`);
-    return result;
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
   // 🔄 TOKEN REFRESH (30-Day Remember Me)
   //
-  // Called automatically by AuthContext ~5 minutes before the access token
-  // expires (every ~7 days with JWT_EXPIRES_IN=7d).
+  // Called automatically by AuthContext shortly before the access token
+  // expires (lifetime set by JWT_ACCESS_TOKEN_EXPIRY / JWT_EXPIRES_IN).
   // ═══════════════════════════════════════════════════════════════════════════
 
   async refreshToken(refreshTokenDto: RefreshTokenDto, ipAddress: string) {
@@ -299,11 +254,16 @@ export class AuthService {
         `⏰ [REFRESH_TOKEN] Session activity updated (30-day timer extended)`,
       );
 
+      const jwtExpiry =
+        this.configService.get<string>('JWT_ACCESS_TOKEN_EXPIRY') ||
+        this.configService.get<string>('JWT_EXPIRES_IN') ||
+        '7d';
+
       return {
         success: true,
         accessToken: newAccessToken,
-        refreshToken: token,          // New rotated refresh token (30-day window preserved)
-        expiresIn: 7 * 24 * 60 * 60, // 604800s — matches JWT_EXPIRES_IN=7d
+        refreshToken: token,          // New rotated refresh token (window preserved)
+        expiresIn: parseDurationToSeconds(jwtExpiry),
         tokenType: 'Bearer',
       };
     } catch (error) {

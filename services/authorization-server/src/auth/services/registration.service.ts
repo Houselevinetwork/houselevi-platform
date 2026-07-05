@@ -32,14 +32,13 @@ export class RegistrationService {
   ) {}
 
   /**
-   * Traditional registration (with password)
+   * Traditional registration (email + profile fields, OTP-only login)
    */
-  async registerWithPassword(
+  async register(
     firstName: string,
     lastName: string,
     email: string,
     phoneNumber: string,
-    password: string,
     roleId: string | null,
     deviceInfo: any,
     ipAddress: string,
@@ -75,7 +74,6 @@ if (roleId) {
       lastName,
       email: email.toLowerCase(),
       phoneNumber: normalizedPhone,
-      password,
       roleId: role._id,
       verificationToken,
       verificationTokenExpiry,

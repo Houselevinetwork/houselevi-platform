@@ -22,7 +22,6 @@ import { VerificationService } from './services/verification.service';
 import { TokenService } from './services/token.service';
 import { LoginService } from './services/login.service';
 import { RegistrationService } from './services/registration.service';
-import { PasswordService } from './services/password.service';
 
 // Strategies & Guards
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -50,7 +49,7 @@ import { RoleModule } from '../role/role.module';
       { name: VerificationToken.name, schema: VerificationTokenSchema },
     ]),
 
-    UserModule,
+    forwardRef(() => UserModule),
     forwardRef(() => RoleModule),
 
     PassportModule.register({ defaultStrategy: 'jwt' }),
@@ -58,10 +57,18 @@ import { RoleModule } from '../role/role.module';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        secret: configService.get<string>('JWT_SECRET'),
-        signOptions: { expiresIn: '10m' },
-      }),
+      useFactory: (configService: ConfigService) => {
+        const secret = configService.get<string>('JWT_SECRET');
+        if (!secret) {
+          throw new Error(
+            'JWT_SECRET is not set. Refusing to start without a configured JWT secret.',
+          );
+        }
+        return {
+          secret,
+          signOptions: { expiresIn: '10m' },
+        };
+      },
     }),
 
     MailerModule.forRootAsync({
@@ -99,7 +106,6 @@ import { RoleModule } from '../role/role.module';
     TokenService,
     LoginService,
     RegistrationService,
-    PasswordService,
   ],
 
   exports: [
@@ -117,7 +123,6 @@ import { RoleModule } from '../role/role.module';
     TokenService,
     LoginService,
     RegistrationService,
-    PasswordService,
     MongooseModule,
     forwardRef(() => RoleModule),
   ],

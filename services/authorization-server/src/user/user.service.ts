@@ -26,7 +26,6 @@ export class UserService {
   async findByEmail(email: string): Promise<UserDocument | null> {
     return this.userModel
       .findOne({ email: email.toLowerCase() })
-      .select('+password')
       .exec();
   }
 
@@ -50,16 +49,6 @@ export class UserService {
         verificationToken: token,
         verificationTokenExpiry: { $gt: new Date() },
       })
-      .exec();
-  }
-
-  async findByResetToken(token: string): Promise<UserDocument | null> {
-    return this.userModel
-      .findOne({
-        passwordResetToken: token,
-        passwordResetTokenExpiry: { $gt: new Date() },
-      })
-      .select('+password')
       .exec();
   }
 

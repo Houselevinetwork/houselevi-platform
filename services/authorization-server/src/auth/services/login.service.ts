@@ -18,7 +18,7 @@ import { TokenService } from './token.service';
 import { OtpService } from './otp.service';
 
 // Converts a string like '7d', '30d', '1h' into seconds
-function parseDurationToSeconds(duration: string): number {
+export function parseDurationToSeconds(duration: string): number {
   const unit = duration.slice(-1);
   const value = parseInt(duration.slice(0, -1), 10);
   if (isNaN(value)) return 7 * 24 * 60 * 60; // fallback: 7 days
@@ -45,33 +45,6 @@ export class LoginService {
     private otpService: OtpService,
     private configService: ConfigService,
   ) {}
-
-  /**
-   * Login with password
-   */
-  async loginWithPassword(
-    email: string,
-    password: string,
-    deviceInfo: any,
-    ipAddress: string,
-  ) {
-    const user = await this.userService.findByEmail(email);
-
-    if (!user) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    if (!user.isActive) {
-      throw new UnauthorizedException('Account is suspended');
-    }
-
-    const isPasswordValid = await user.validatePassword(password);
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
-
-    return this.createLoginResponse(user, deviceInfo, ipAddress);
-  }
 
   /**
    * Login with OTP
