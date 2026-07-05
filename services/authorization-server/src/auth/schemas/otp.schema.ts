@@ -12,7 +12,7 @@ export class Otp extends Document {
   email: string;
 
   @Prop({ required: true })
-  code: string;
+  codeHash: string;
 
   @Prop({ required: true })
   expiresAt: Date;

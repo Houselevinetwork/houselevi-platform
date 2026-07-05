@@ -8,6 +8,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { MailerService } from '@nestjs-modules/mailer';
 import { ConfigService } from '@nestjs/config';
+import * as bcrypt from 'bcrypt';
 import { Otp } from '../schemas/otp.schema';
 
 @Injectable()
@@ -32,12 +33,13 @@ export class OtpService {
 
     // Generate new code
     const code = this.generateCode();
+    const codeHash = await bcrypt.hash(code, await bcrypt.genSalt(10));
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
-    // Save to database
+    // Save to database (hashed — never store the raw code)
     await this.otpModel.create({
       email,
-      code,
+      codeHash,
       expiresAt,
       purpose,
       attempts: 0,
@@ -54,25 +56,25 @@ export class OtpService {
   async verifyOTP(email: string, code: string): Promise<boolean> {
     const otp = await this.otpModel.findOne({
       email,
-      code,
       verified: false,
       expiresAt: { $gt: new Date() },
     });
 
     if (!otp) {
-      // Check if OTP exists but is wrong/expired
-      const existingOtp = await this.otpModel.findOne({ email, verified: false });
-      
-      if (existingOtp) {
-        // Increment attempts
-        existingOtp.attempts += 1;
-        await existingOtp.save();
+      throw new BadRequestException('Invalid or expired verification code');
+    }
 
-        // Block after 3 attempts
-        if (existingOtp.attempts >= 3) {
-          await this.otpModel.deleteMany({ email });
-          throw new BadRequestException('Too many failed attempts. Request a new code.');
-        }
+    const isMatch = await bcrypt.compare(code, otp.codeHash);
+
+    if (!isMatch) {
+      // Increment attempts
+      otp.attempts += 1;
+      await otp.save();
+
+      // Block after 3 attempts
+      if (otp.attempts >= 3) {
+        await this.otpModel.deleteMany({ email });
+        throw new BadRequestException('Too many failed attempts. Request a new code.');
       }
 
       throw new BadRequestException('Invalid or expired verification code');
