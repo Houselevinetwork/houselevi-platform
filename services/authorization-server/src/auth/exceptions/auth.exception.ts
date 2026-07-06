@@ -17,6 +17,9 @@ export class AuthException extends HttpException {
 
 export interface DeviceSummary {
   id: string;
+  // Fingerprint hash — what POST /auth/devices/free-slot's {deviceId} body
+  // must contain (DeviceService.findOwned matches on this, not on `id`/_id).
+  deviceId: string;
   deviceName: string | undefined;
   platform: string | undefined;
   lastActiveAt: Date | null | undefined;

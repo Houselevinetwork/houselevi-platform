@@ -254,6 +254,7 @@ export class AuthService {
       retryLogin: true,
       devices: remainingDevices.map((d) => ({
         id: d._id.toString(),
+        deviceId: d.deviceId,
         deviceName: d.deviceName,
         platform: d.deviceType,
         lastActiveAt: d.lastSeenAt,

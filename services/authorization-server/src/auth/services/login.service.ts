@@ -104,6 +104,10 @@ export class LoginService {
     throw new DeviceLimitReachedException(
       devices.map((d) => ({
         id: d._id.toString(),
+        // POST /auth/devices/free-slot looks a device up by this fingerprint
+        // (DeviceService.findOwned), not by _id — the client must send this
+        // value back as `deviceId`, not `id`.
+        deviceId: d.deviceId,
         deviceName: d.deviceName,
         platform: d.deviceType,
         lastActiveAt: d.lastSeenAt,
