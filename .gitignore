@@ -3,3 +3,7 @@ dist/
 .env*
 *.log
 *.tsbuildinfo
+
+keys
+
+authorize-ui/
