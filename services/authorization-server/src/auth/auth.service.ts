@@ -17,7 +17,6 @@ import { RegistrationService } from './services/registration.service';
 import { VerificationService } from './services/verification.service';
 import { OtpService } from './services/otp.service';
 import { TokenService } from './services/token.service';
-import { EntitlementService } from './services/entitlement.service';
 import { RefreshTokenService } from './services/refresh-token.service';
 import { SessionService } from './services/session.service';
 import { DeviceService } from './services/device.service';
@@ -37,7 +36,6 @@ export class AuthService {
     private verificationService: VerificationService,
     private otpService: OtpService,
     private tokenService: TokenService,
-    private entitlementService: EntitlementService,
     private refreshTokenService: RefreshTokenService,
     private sessionService: SessionService,
     private deviceService: DeviceService,
@@ -330,15 +328,11 @@ export class AuthService {
       }
 
       // Step 4: Generate new access token (lifetime from JWT_EXPIRES_IN env var)
-      const entitlements = await this.entitlementService.resolve(userId, user.roleId.toString());
       const newAccessToken = this.tokenService.generateAccessToken(
         userId,
         user.roleId.toString(),
         sessionId,
         deviceId,
-        entitlements.roles,
-        entitlements.plan,
-        entitlements.planExpiresAt,
       );
 
       this.logger.log(

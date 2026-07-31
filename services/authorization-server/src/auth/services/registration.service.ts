@@ -167,9 +167,6 @@ if (roleId) {
       user.roleId.toString(),
       session.sessionId,
       device._id.toString(),
-      [role.name],
-      null, // a brand-new user cannot have an active subscription yet
-      null,
     );
 
     return {
