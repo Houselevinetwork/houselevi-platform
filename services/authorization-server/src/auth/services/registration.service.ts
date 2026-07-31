@@ -94,7 +94,7 @@ if (roleId) {
     ipAddress: string,
   ) {
     // Verify token and get email
-    const email = await this.verificationService.verifyToken(token);
+    const { email, returnTo } = await this.verificationService.verifyToken(token);
 
     // Check if user already exists
     const existingUser = await this.userService.findByEmail(email);
@@ -126,6 +126,7 @@ if (roleId) {
     return {
       ...response,
       redirectTo: '/choose-plan',
+      returnTo,
     };
   }
 
@@ -166,6 +167,9 @@ if (roleId) {
       user.roleId.toString(),
       session.sessionId,
       device._id.toString(),
+      [role.name],
+      null, // a brand-new user cannot have an active subscription yet
+      null,
     );
 
     return {

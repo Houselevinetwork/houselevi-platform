@@ -38,7 +38,7 @@ export class VerificationService {
   /**
    * Send verification email to new user
    */
-  async sendVerificationEmail(email: string, ipAddress?: string): Promise<void> {
+  async sendVerificationEmail(email: string, ipAddress?: string, returnTo?: string | null): Promise<void> {
     // 🔐 RATE LIMITING: Check recent emails
     const recentTokens = await this.verificationTokenModel.countDocuments({
       email,
@@ -50,9 +50,9 @@ export class VerificationService {
     }
 
     // Delete any existing unused tokens for this email
-    await this.verificationTokenModel.deleteMany({ 
-      email, 
-      used: false 
+    await this.verificationTokenModel.deleteMany({
+      email,
+      used: false
     });
 
     // Generate new token
@@ -67,6 +67,7 @@ export class VerificationService {
       expiresAt,
       used: false,
       ipAddress,
+      returnTo: returnTo || null,
     });
 
     // Build verification URL
@@ -82,7 +83,7 @@ export class VerificationService {
   /**
    * Verify token from email link
    */
-  async verifyToken(token: string): Promise<string> {
+  async verifyToken(token: string): Promise<{ email: string; returnTo: string | null }> {
     const verification = await this.verificationTokenModel.findOne({
       token,
       used: false,
@@ -100,7 +101,7 @@ export class VerificationService {
 
     this.logger.log(`Token verified for ${verification.email}`);
 
-    return verification.email;
+    return { email: verification.email, returnTo: verification.returnTo || null };
   }
 
   /**

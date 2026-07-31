@@ -17,6 +17,7 @@ import { RegistrationService } from './services/registration.service';
 import { VerificationService } from './services/verification.service';
 import { OtpService } from './services/otp.service';
 import { TokenService } from './services/token.service';
+import { EntitlementService } from './services/entitlement.service';
 import { RefreshTokenService } from './services/refresh-token.service';
 import { SessionService } from './services/session.service';
 import { DeviceService } from './services/device.service';
@@ -36,6 +37,7 @@ export class AuthService {
     private verificationService: VerificationService,
     private otpService: OtpService,
     private tokenService: TokenService,
+    private entitlementService: EntitlementService,
     private refreshTokenService: RefreshTokenService,
     private sessionService: SessionService,
     private deviceService: DeviceService,
@@ -100,7 +102,7 @@ export class AuthService {
   // 🆕 REQUEST SIGNUP (Netflix-style — for NEW users only)
   // ═══════════════════════════════════════════════════════════════════════════
 
-  async requestSignup(email: string, ipAddress: string) {
+  async requestSignup(email: string, ipAddress: string, returnTo?: string) {
     this.logger.log(`🆕 [REQUEST_SIGNUP] Starting signup for: ${email}`);
 
     const existingUser = await this.userService.findByEmail(email);
@@ -118,7 +120,13 @@ export class AuthService {
       );
     }
 
-    await this.verificationService.sendVerificationEmail(email, ipAddress);
+    // Sanitize before it ever reaches a stored record or an outbound email --
+    // request-signup is unauthenticated, so a caller could otherwise get us to
+    // mail a legitimate-looking "Finish Signing Up" link that hands off the
+    // resulting access token to an attacker-controlled origin.
+    const sanitizedReturnTo = this.resolveAllowedReturnToOrigin(returnTo);
+
+    await this.verificationService.sendVerificationEmail(email, ipAddress, sanitizedReturnTo);
 
     this.logger.log(`✅ [REQUEST_SIGNUP] Verification email sent to: ${email}`);
     return {
@@ -126,6 +134,27 @@ export class AuthService {
       message: 'Verification email sent. Please check your inbox.',
       expiresIn: 900, // 15 minutes — verification link lifetime
     };
+  }
+
+  // Mirrors authorize's client-side resolveAllowedReturnToOrigin: only ever
+  // hand back an https://*.houselevi.com origin, never whatever a caller sent.
+  private resolveAllowedReturnToOrigin(candidate?: string | null): string | null {
+    if (!candidate) return null;
+
+    let url: URL;
+    try {
+      url = new URL(candidate);
+    } catch {
+      return null;
+    }
+
+    if (url.protocol !== 'https:') return null;
+
+    const hostname = url.hostname.toLowerCase();
+    const isHouseLeviHost = hostname === 'houselevi.com' || hostname.endsWith('.houselevi.com');
+    if (!isHouseLeviHost) return null;
+
+    return url.origin;
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -301,11 +330,15 @@ export class AuthService {
       }
 
       // Step 4: Generate new access token (lifetime from JWT_EXPIRES_IN env var)
+      const entitlements = await this.entitlementService.resolve(userId, user.roleId.toString());
       const newAccessToken = this.tokenService.generateAccessToken(
         userId,
         user.roleId.toString(),
         sessionId,
         deviceId,
+        entitlements.roles,
+        entitlements.plan,
+        entitlements.planExpiresAt,
       );
 
       this.logger.log(

@@ -42,6 +42,12 @@ export class VerificationToken extends Document {
   @Prop({ type: String, default: null })
   ipAddress: string; // Track IP for security audit
 
+  // Origin to send the user back to after verifying (e.g.
+  // https://patientzero.houselevi.com), validated at creation time -- see
+  // AuthService.resolveAllowedReturnToOrigin. Null falls back to FRONTEND_URL.
+  @Prop({ type: String, default: null })
+  returnTo: string;
+
   createdAt: Date;
   updatedAt: Date;
 }

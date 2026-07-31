@@ -269,7 +269,7 @@ export class AuthController {
   async requestSignup(@Body() dto: SignupRequestDto, @Ip() ip: string) {
     const ipAddress = ip || '127.0.0.1';
     this.logger.log(`Signup request for: ${dto.email} from IP: ${ipAddress}`);
-    return this.authService.requestSignup(dto.email, ipAddress);
+    return this.authService.requestSignup(dto.email, ipAddress, dto.returnTo);
   }
 
   @Post('verify-token')
